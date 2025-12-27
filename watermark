@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Watermark Tool</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        .container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #0056b3;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="text"], input[type="file"] {
+            width: calc(100% - 22px);
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        input[type="file"] {
+            padding: 0;
+            cursor: pointer;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 10px;
+            margin-bottom: 10px; /* Added for better spacing */
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        #preview-area {
+            margin-top: 30px;
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+        .image-card {
+            border: 1px solid #eee;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 5px rgba(0,0,0,0.05);
+            text-align: center;
+        }
+        .image-card img {
+            max-width: 100%;
+            height: auto;
+            display: block;
+        }
+        .image-card p {
+            margin: 10px 0;
+            font-size: 0.9em;
+            color: #555;
+            word-break: break-all;
+        }
+        .buttons-container {
+            margin-top: 20px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Image Watermark Generator</h1>
+
+        <div class="form-group">
+            <label for="imageInput">Upload Images:</label>
+            <input type="file" id="imageInput" multiple accept="image/*">
+        </div>
+
+        <div class="form-group">
+            <label for="prefixInput">Watermark Prefix (e.g., A125600):</label>
+            <input type="text" id="prefixInput" placeholder="Optional prefix for watermark (e.g., A125600)">
+        </div>
+
+        <div class="form-group">
+            <label for="outputFileName">Output File Name Base (e.g., start georgette):</label>
+            <input type="text" id="outputFileName" placeholder="Base name for saved files (e.g., start georgette)">
+        </div>
+
+        <div class="buttons-container">
+            <button id="processImagesBtn" disabled>Process Images</button>
+            <button id="saveAllBtn" disabled>Save All Watermarked Images</button>
+            <button id="shareAllBtn" disabled>Share All Images</button> <!-- New Share Button -->
+        </div>
+
+        <div id="preview-area">
+        </div>
+    </div>
+
+    <script>
+        const imageInput = document.getElementById('imageInput');
+        const prefixInput = document.getElementById('prefixInput');
+        const outputFileNameInput = document.getElementById('outputFileName');
+        const processImagesBtn = document.getElementById('processImagesBtn');
+        const saveAllBtn = document.getElementById('saveAllBtn');
+        const shareAllBtn = document.getElementById('shareAllBtn'); // Reference to the new share button
+        const previewArea = document.getElementById('preview-area');
+
+        let originalFiles = [];
+        let watermarkedImagesData = []; // Stores { blob, filename }
+
+        imageInput.addEventListener('change', (event) => {
+            originalFiles = Array.from(event.target.files);
+            if (originalFiles.length > 0) {
+                processImagesBtn.disabled = false;
+                previewArea.innerHTML = ''; // Clear previous previews
+                saveAllBtn.disabled = true; // Disable save until processed
+                shareAllBtn.disabled = true; // Disable share until processed
+                watermarkedImagesData = []; // Clear previous data
+            } else {
+                processImagesBtn.disabled = true;
+                saveAllBtn.disabled = true;
+                shareAllBtn.disabled = true;
+            }
+        });
+
+        processImagesBtn.addEventListener('click', async () => {
+            if (originalFiles.length === 0) {
+                alert('Please select images first.');
+                return;
+            }
+
+            processImagesBtn.disabled = true;
+            saveAllBtn.disabled = true;
+            shareAllBtn.disabled = true; // Disable share during processing
+            previewArea.innerHTML = '<p style="text-align: center;">Processing images, please wait...</p>';
+            watermarkedImagesData = []; // Reset array for new processing
+
+            const prefix = prefixInput.value.trim();
+            const baseFileName = outputFileNameInput.value.trim();
+
+            for (let i = 0; i < originalFiles.length; i++) {
+                const file = originalFiles[i];
+                const watermarkText = `${prefix}D${String(i + 1).padStart(2, '0')}`; // D01, D02, etc.
+
+                try {
+                    const watermarkedBlob = await addWatermarkToImage(file, watermarkText);
+                    // Use a fallback if baseFileName is empty and clean it
+                    const cleanedBaseFileName = baseFileName ? baseFileName.replace(/[^a-zA-Z0-9\s-]/g, '') : 'image';
+                    const outputFileName = `${cleanedBaseFileName} ${watermarkText}.jpg`; // Changed to .jpg
+
+                    watermarkedImagesData.push({ blob: watermarkedBlob, filename: outputFileName });
+
+                } catch (error) {
+                    console.error('Error processing image:', file.name, error);
+                    alert(`Failed to process image: ${file.name}. See console for details.`);
+                }
+            }
+
+            // After all images are processed, update preview and buttons
+            previewArea.innerHTML = ''; // Clear processing message
+            if (watermarkedImagesData.length > 0) {
+                   watermarkedImagesData.forEach(data => {
+                       const imgUrl = URL.createObjectURL(data.blob);
+                       const imgCard = document.createElement('div');
+                       imgCard.classList.add('image-card');
+                       imgCard.innerHTML = `
+                           <img src="${imgUrl}" alt="${data.filename}">
+                           <p>${data.filename}</p>
+                       `;
+                       previewArea.appendChild(imgCard);
+                   });
+                   saveAllBtn.disabled = false; // Enable save button only if images were successfully processed
+                   shareAllBtn.disabled = false; // Enable share button if images were successfully processed
+            } else {
+                previewArea.innerHTML = '<p style="text-align: center; color: red;">No images were processed successfully.</p>';
+                saveAllBtn.disabled = true;
+                shareAllBtn.disabled = true;
+            }
+            processImagesBtn.disabled = false; // Re-enable process button
+        });
+
+        saveAllBtn.addEventListener('click', () => {
+            if (watermarkedImagesData.length === 0) {
+                alert('No watermarked images to save. Please process images first.');
+                return;
+            }
+
+            watermarkedImagesData.forEach(imageData => {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(imageData.blob);
+                a.download = imageData.filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(a.href); // Clean up the object URL after download
+            });
+            alert('All watermarked images should be downloading now!');
+        });
+
+        // New Share Functionality
+        shareAllBtn.addEventListener('click', async () => {
+            if (watermarkedImagesData.length === 0) {
+                alert('No watermarked images to share. Please process images first.');
+                return;
+            }
+
+            // Convert blobs to File objects for sharing
+            const filesToShare = watermarkedImagesData.map(data => {
+                // The Blob constructor can take a filename as the third argument in its options object
+                return new File([data.blob], data.filename, { type: data.blob.type });
+            });
+
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'Watermarked Images from Amrut Dresses',
+                        text: ' ',
+                        files: filesToShare
+                    });
+                    console.log('Images shared successfully.');
+                } catch (error) {
+                    if (error.name === 'AbortError') {
+                        console.log('Share operation aborted.');
+                    } else {
+                        console.error('Error sharing images:', error);
+                        alert('Failed to share images. Please try again or download them.');
+                    }
+                }
+            } else {
+                // Fallback for browsers that do not support Web Share API
+                alert('Web Share API is not supported in this browser. Please download the images and share them manually.');
+                // Optionally, you could trigger saveAllBtn.click() here to at least download them.
+            }
+        });
+
+
+        /**
+         * Adds a watermark to an image.
+         * @param {File} imageFile - The image file to watermark.
+         * @param {string} watermarkText - The text to use as a watermark.
+         * @returns {Promise<Blob>} - A promise that resolves with the watermarked image as a Blob.
+         */
+        function addWatermarkToImage(imageFile, watermarkText) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+
+                        ctx.drawImage(img, 0, 0);
+
+                        // Watermark settings for TOP LEFT corner
+                        const fontSize = Math.max(20, img.width / 30); // Dynamic font size
+                        const padding = Math.max(10, img.width / 100);
+                        const lineHeight = fontSize * 1.2; // Spacing between lines
+
+                        ctx.font = `bold ${fontSize}px Arial`;
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'top';
+
+                        const maxWidth = img.width - (padding * 2); // Max width for text before wrapping
+
+                        const words = watermarkText.split(' ');
+                        let currentLine = '';
+                        const lines = [];
+
+                        // Logic to split text into lines
+                        for (let i = 0; i < words.length; i++) {
+                            const testLine = currentLine + words[i] + ' ';
+                            const metrics = ctx.measureText(testLine);
+                            const testWidth = metrics.width;
+
+                            if (testWidth > maxWidth && i > 0) {
+                                lines.push(currentLine.trim());
+                                currentLine = words[i] + ' ';
+                            } else {
+                                currentLine = testLine;
+                            }
+                        }
+                        lines.push(currentLine.trim()); // Add the last line
+
+                        // Determine the widest line for background rectangle
+                        let widestLineLength = 0;
+                        lines.forEach(line => {
+                            const metrics = ctx.measureText(line);
+                            if (metrics.width > widestLineLength) {
+                                widestLineLength = metrics.width;
+                            }
+                        });
+
+
+                        const totalTextHeight = lines.length * lineHeight;
+
+                        // Draw background rectangle
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; // White background with transparency
+                        ctx.fillRect(padding - 5, padding - 5, widestLineLength + 10, totalTextHeight + 10); // Adjust height based on number of lines
+
+                        // Draw text
+                        ctx.fillStyle = 'black'; // Black text color
+                        let y = padding;
+                        lines.forEach(line => {
+                            ctx.fillText(line, padding, y);
+                            y += lineHeight;
+                        });
+
+                        canvas.toBlob((blob) => {
+                            if (blob) {
+                                resolve(blob);
+                            } else {
+                                reject(new Error('Canvas toBlob failed'));
+                            }
+                        }, 'image/jpeg', 0.8); // Save as JPEG with quality 0.8
+                    };
+                    img.onerror = () => reject(new Error('Could not load image.'));
+                    img.src = e.target.result;
+                };
+                reader.onerror = () => reject(new Error('Could not read file.'));
+                reader.readAsDataURL(imageFile);
+            });
+        }
+    </script>
+</body>
+</html>
